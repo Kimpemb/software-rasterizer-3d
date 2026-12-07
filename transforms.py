@@ -15,6 +15,7 @@ class TransformedTriangle:
     inv_w: np.ndarray        # (3,) float64 (1.0 / clip_w) for perspective interpolation
     world_pos: np.ndarray    # (3, 3) float64 world coordinates
     world_normal: np.ndarray # (3, 3) float64 unit world normals
+    vertex_color: "np.ndarray | None" = None  # (3, 3) float64 RGB per vertex (flat/Gouraud) or None
 
 
 def normalize_vectors(v: np.ndarray, axis: int = -1, eps: float = 1e-12) -> np.ndarray:

@@ -50,6 +50,8 @@ def rasterize_triangle(
     color: np.ndarray,
     depth: np.ndarray,
     shader: FragmentShader = _default_normal_shader,
+    vector_shader: Callable | None = None,
+    perspective_correct: bool = True,
 ) -> None:
     """Rasterize a single TransformedTriangle into color (H, W, 3) and depth (H, W)."""
     height, width = depth.shape
@@ -71,12 +73,16 @@ def rasterize_triangle(
         iw0, iw1, iw2 = float(tri.inv_w[0]), float(tri.inv_w[2]), float(tri.inv_w[1])
         wp0, wp1, wp2 = tri.world_pos[0], tri.world_pos[2], tri.world_pos[1]
         wn0, wn1, wn2 = tri.world_normal[0], tri.world_normal[2], tri.world_normal[1]
+        if tri.vertex_color is not None:
+            vc0, vc1, vc2 = tri.vertex_color[0], tri.vertex_color[2], tri.vertex_color[1]
         area = -area
     else:
         z0, z1, z2 = float(tri.depth_z[0]), float(tri.depth_z[1]), float(tri.depth_z[2])
         iw0, iw1, iw2 = float(tri.inv_w[0]), float(tri.inv_w[1]), float(tri.inv_w[2])
         wp0, wp1, wp2 = tri.world_pos[0], tri.world_pos[1], tri.world_pos[2]
         wn0, wn1, wn2 = tri.world_normal[0], tri.world_normal[1], tri.world_normal[2]
+        if tri.vertex_color is not None:
+            vc0, vc1, vc2 = tri.vertex_color[0], tri.vertex_color[1], tri.vertex_color[2]
 
     xmin = max(0, int(np.floor(min(x0, x1, x2))))
     xmax = min(width - 1, int(np.floor(max(x0, x1, x2))))
@@ -140,6 +146,10 @@ def rasterize_triangle(
     w1_persp = (b1 * iw1) / safe_denom
     w2_persp = (b2 * iw2) / safe_denom
 
+    if not perspective_correct:
+        # Affine (screen-space) weights: only used to demonstrate the distortion
+        w0_persp, w1_persp, w2_persp = b0, b1, b2
+
     interp_pos = (
         w0_persp[:, None] * wp0[None, :]
         + w1_persp[:, None] * wp1[None, :]
@@ -153,9 +163,21 @@ def rasterize_triangle(
 
     depth[sub_y, sub_x] = frag_z
 
-    shaded = np.empty((len(frag_z), 3), dtype=np.float64)
-    for idx in range(len(frag_z)):
-        shaded[idx] = shader(interp_pos[idx], interp_norm[idx], float(frag_z[idx]))
+    if tri.vertex_color is not None:
+        # Flat / Gouraud: colors were already computed per vertex, so just interpolate them
+        shaded = (
+            w0_persp[:, None] * vc0[None, :]
+            + w1_persp[:, None] * vc1[None, :]
+            + w2_persp[:, None] * vc2[None, :]
+        )
+    elif vector_shader is not None:
+        # Optimized: shade every fragment of this triangle in one NumPy call
+        shaded = vector_shader(interp_pos, interp_norm)
+    else:
+        # Phong / normals: run the shader once per pixel
+        shaded = np.empty((len(frag_z), 3), dtype=np.float64)
+        for idx in range(len(frag_z)):
+            shaded[idx] = shader(interp_pos[idx], interp_norm[idx], float(frag_z[idx]))
 
     color[sub_y, sub_x] = np.clip(shaded * 255.0, 0.0, 255.0).astype(np.uint8)
 
@@ -172,6 +194,9 @@ def render_mesh(
     near: float = 0.1,
     backface_cull: bool = True,
     shader: FragmentShader = _default_normal_shader,
+    tri_hook: Callable | None = None,
+    vector_shader: Callable | None = None,
+    perspective_correct: bool = True,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Full geometry + rasterization pass returning (color, depth)."""
     color, depth = create_framebuffer(width=width, height=height)
@@ -187,8 +212,17 @@ def render_mesh(
         near=near,
         backface_cull=backface_cull,
     )
+    if tri_hook is not None:
+        tris = tri_hook(tris)
     for tri in tris:
-        rasterize_triangle(tri, color=color, depth=depth, shader=shader)
+        rasterize_triangle(
+            tri,
+            color=color,
+            depth=depth,
+            shader=shader,
+            vector_shader=vector_shader,
+            perspective_correct=perspective_correct,
+        )
     return color, depth
 
 
