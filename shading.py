@@ -134,3 +134,14 @@ def build_shading(mode: str, lights: list, eye, material: Optional[Material] = N
     if mode == "phong":
         return shader, None
     raise ValueError(f"unknown shading mode: {mode}")
+
+
+
+def build_vector_shader(lights: list, eye, material: Optional[Material] = None):
+    """Phong shading for K fragments at once: (K,3) positions + (K,3) normals -> (K,3) colors."""
+    material = material or Material()
+
+    def vector_shader(world_pos: np.ndarray, world_normal: np.ndarray) -> np.ndarray:
+        return shade(world_pos, world_normal, eye, lights, material)
+
+    return vector_shader
