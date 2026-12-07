@@ -43,7 +43,17 @@ A "pipeline" is a fixed sequence of steps. Data goes in one end and a picture co
 | 4. Fill in | Which pixels does each triangle cover? | `rasterizer.py`: `rasterize_triangle` |
 | 5. Decide | If two triangles cover the same pixel, which one is in front? | the depth array (Z-buffer) in `rasterizer.py` |
 
-Colouring and lighting (making the object look solid and shiny) is added in Phase 2.
+Colouring and lighting (making the object look solid and shiny) is Phase 2. It is already built: `shading.py`.
+
+## See it run
+All of the code is finished, so you can watch the pipeline work before you study it:
+
+```bash
+python main.py                 # the pipeline end to end: prints PHASE 1 OK
+python main.py --rot-y 70      # same model from the side: depth ordering still correct
+```
+
+Then open `outputs/phase1_model_color.png` (the picture) and `outputs/phase1_model_depth.png` (the Z-buffer: bright = near, dark = far).
 
 ## Where this appears in `main.py`
 `main.py` runs the whole pipeline in a few lines:
